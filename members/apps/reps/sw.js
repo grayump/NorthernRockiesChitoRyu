@@ -1,6 +1,6 @@
 /* Service worker — cache-first so the app installs and works offline.
    Bump CACHE when assets change to force a refresh. */
-const CACHE = 'reps-v1';
+const CACHE = 'reps-v2';
 const ASSETS = [
   './',
   './index.html',

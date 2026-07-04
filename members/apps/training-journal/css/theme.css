@@ -266,3 +266,8 @@ body {
 .tj-shell * { scrollbar-width: none; }
 
 textarea, button { font-family: inherit; }
+
+/* Keyboard focus — inline styles can't express :focus-visible, so the ring lives here.
+   Textareas keep their border treatment and get the ring flush to the box. */
+:focus-visible { outline: 2px solid var(--nrkd-crest-red); outline-offset: 2px; }
+textarea:focus-visible { outline: 2px solid var(--nrkd-crest-red); outline-offset: 0; }

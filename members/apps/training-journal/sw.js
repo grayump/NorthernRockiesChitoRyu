@@ -1,7 +1,7 @@
 /* Service worker — cache-first so the Training Journal installs and works offline.
    Bump CACHE when assets change to force a refresh. Asset list is generated from the
    real files in this folder. */
-const CACHE = 'training-journal-v1';
+const CACHE = 'training-journal-v6';
 const ASSETS = [
   "./",
   "./index.html",
@@ -52,6 +52,21 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  // App code goes network-first so fixes reach installed clients without waiting for a
+  // cache bump; fonts/images/vendor stay cache-first (they only change with a bump).
+  const networkFirst = e.request.mode === 'navigate'
+    || url.pathname.endsWith('/js/app.js') || url.pathname.endsWith('/index.html');
+  if (networkFirst) {
+    e.respondWith(
+      fetch(e.request).then(res => {
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+        return res;
+      }).catch(() => caches.match(e.request).then(hit => hit || caches.match('./index.html')))
+    );
+    return;
+  }
   e.respondWith(
     caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
       const copy = res.clone();

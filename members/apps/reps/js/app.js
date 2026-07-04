@@ -10,6 +10,7 @@
     tab: 'today',
     chartExercise: null,   // exercise id shown on the Chart tab
     expandedDay: null,     // day key expanded on the History tab
+    showAddPast: false,    // "Add missed entry" form open on the History tab
   };
 
   const TITLES = { today: 'Today', history: 'History', chart: 'Last 30 Days', settings: 'Settings' };
@@ -90,10 +91,57 @@
 
   // ---- History ----
 
+  function addPastForm() {
+    const today = Store.dayKey(new Date());
+    const list = Store.exercises();
+    const toggle = `<button class="small-btn add-toggle" data-act="toggle-add">${
+      state.showAddPast ? 'Cancel' : '+ Add missed entry'}</button>`;
+    if (!state.showAddPast) return toggle;
+    if (!list.length) {
+      return toggle + '<p class="empty">No exercises yet — add one in Settings.</p>';
+    }
+    const picker = list.map((e) =>
+      `<option value="${e.id}">${esc(e.name)}</option>`).join('');
+    return toggle + `
+      <form id="add-past-form" class="card">
+        <select class="select" name="ex">${picker}</select>
+        <div class="add-form-row">
+          <label>Reps <input name="reps" type="number" min="1" value="${list[0].defaultReps}" required></label>
+          <label>Date <input name="date" type="date" max="${today}" value="${today}" required></label>
+          <button type="submit" class="small-btn primary">Add</button>
+        </div>
+      </form>`;
+  }
+
+  function wireAddPastForm() {
+    const form = document.getElementById('add-past-form');
+    if (!form) return;
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const exId = form.ex.value;
+      const reps = parseInt(form.reps.value, 10);
+      const dateStr = form.date.value;
+      if (!exId || !reps || reps < 1 || !dateStr) return;
+      const when = new Date(dateStr + 'T12:00:00');   // local noon, matches fmtDay
+      Store.addEntry(exId, reps, when);
+      const ex = Store.getExercise(exId);
+      showToast(`Logged ${reps} ${ex ? ex.name : ''} on ${dateStr}`);
+      state.expandedDay = dateStr;
+      state.showAddPast = false;
+      renderHistory();
+    });
+    form.ex.addEventListener('change', () => {
+      const ex = Store.getExercise(form.ex.value);
+      if (ex) form.reps.value = ex.defaultReps;
+    });
+  }
+
   function renderHistory() {
     const days = Store.days();
     if (!days.length) {
-      view.innerHTML = '<p class="empty">No entries yet. Log a set on the Today tab.</p>';
+      view.innerHTML = addPastForm() +
+        '<p class="empty">No entries yet. Log a set on the Today tab.</p>';
+      wireAddPastForm();
       return;
     }
     const rows = days.map((day) => {
@@ -125,10 +173,13 @@
           ${detail}
         </section>`;
     });
-    view.innerHTML = rows.join('');
+    view.innerHTML = addPastForm() + rows.join('');
+    wireAddPastForm();
   }
 
   function onHistoryClick(e) {
+    const toggle = e.target.closest('button[data-act="toggle-add"]');
+    if (toggle) { state.showAddPast = !state.showAddPast; renderHistory(); return; }
     const del = e.target.closest('button[data-del]');
     if (del) {
       if (confirm('Delete this set?')) {

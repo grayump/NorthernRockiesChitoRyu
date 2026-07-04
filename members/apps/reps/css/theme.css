@@ -122,6 +122,8 @@ main {
 .empty { color: var(--muted); text-align: center; padding: 32px 12px; }
 
 /* History */
+.add-toggle { margin-bottom: 12px; }
+.add-form-row input[type="date"] { width: auto; flex: 1; }
 .day-totals { color: var(--muted); font-size: 0.9rem; text-align: right; }
 .set-list { list-style: none; margin: 10px 0 0; padding: 0; }
 .set-row {
