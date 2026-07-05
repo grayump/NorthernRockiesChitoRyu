@@ -19,6 +19,40 @@ function fmtDate(d) {
   });
 }
 
+/* ---------- Fitness × duration selector ---------- */
+// items: [{ id, label }]
+function segRow(label, items, current, action) {
+  const btns = items.map(({ id, label: l }) => {
+    const isOn = id === current;
+    return `<button class="seg-btn${isOn ? " active" : ""}" data-${action}="${id}">${esc(l)}</button>`;
+  }).join("");
+  return `
+    <div class="seg-block">
+      <div class="seg-label">${esc(label)}</div>
+      <div class="seg">${btns}</div>
+    </div>`;
+}
+
+function selectorHtml() {
+  const fit = FITNESS_LEVELS[Store.fitness];
+  const dur = DURATIONS[Store.duration];
+
+  const fitnessItems = FITNESS_ORDER.map((id) => ({ id, label: FITNESS_LEVELS[id].label }));
+  const durationItems = DURATION_ORDER.map((id) => ({ id, label: DURATIONS[id].label }));
+
+  return `
+    <div class="plan-selector">
+      ${segRow("FITNESS", fitnessItems, Store.fitness, "fitness")}
+      ${segRow("DURATION", durationItems, Store.duration, "duration")}
+    </div>
+    <div class="plan-summary">
+      <span class="plan-fit">${esc(fit.label)}</span>
+      <span class="plan-sep">·</span>
+      <span class="plan-dur">${esc(dur.label)}</span>
+      <div class="plan-blurb">${esc(fit.note)} ${esc(dur.note)}</div>
+    </div>`;
+}
+
 /* ---------- Projection line ---------- */
 function projectionHtml() {
   const p = projectFinish(Store.startDate, Store.completedCount);
@@ -48,7 +82,7 @@ function renderCalendar() {
   const weeks = WEEKS.map((week, wi) => {
     const days = Array.from({ length: 7 }).map((_, di) => {
       const dayIndex = wi * 7 + di;
-      const { type, day } = getDayData(dayIndex);
+      const { type, day } = getDayData(dayIndex, Store.fitness, Store.duration);
       const c = DAY_COLORS[type];
       const isDone = done.has(dayIndex);
       return `
@@ -69,6 +103,8 @@ function renderCalendar() {
   }).join("");
 
   app.innerHTML = `
+    ${selectorHtml()}
+
     <div class="progress-section">
       <div class="progress-head">
         <span>PROGRESS</span>
@@ -92,6 +128,14 @@ function renderCalendar() {
       <button class="reset-link" id="resetBtn">Reset progress</button>
     </div>`;
 
+  // Selector wiring — change a preference then re-render.
+  app.querySelectorAll("[data-fitness]").forEach((b) => {
+    b.onclick = () => { Store.setFitness(b.dataset.fitness); renderCalendar(); };
+  });
+  app.querySelectorAll("[data-duration]").forEach((b) => {
+    b.onclick = () => { Store.setDuration(b.dataset.duration); renderCalendar(); };
+  });
+
   document.getElementById("resetBtn").onclick = () => {
     if (confirm("Reset all progress and start date?")) {
       Store.reset();
@@ -104,11 +148,11 @@ function renderCalendar() {
 
 /* ---------- Day view ---------- */
 function renderDay(dayIndex) {
-  const d = getDayData(dayIndex);
+  const d = getDayData(dayIndex, Store.fitness, Store.duration);
   const c = DAY_COLORS[d.type];
   const isDone = Store.isDone(dayIndex);
 
-  const exercises = d.workout.exercises.map((ex, i) => `
+  const exercises = d.exercises.map((ex, i) => `
     <div class="exercise-row${i === 0 ? " first" : ""}" style="--c:${c.border};--c-soft:${c.border}44">
       <div class="exercise-left">
         <span class="exercise-num">${String(i + 1).padStart(2, "0")}</span>
@@ -128,7 +172,7 @@ function renderDay(dayIndex) {
         DAY ${d.day} · ${d.weekData.label.toUpperCase()} — ${d.weekData.theme.toUpperCase()}
       </div>
       <h2 class="day-title" style="--c:${c.border}">${d.type} DAY</h2>
-      <div class="day-meta">30–45 min · Intermediate · Rest 60–90 sec between sets</div>
+      <div class="day-meta">${esc(d.durationLabel)} · ${esc(d.fitnessLabel)} · ${esc(d.rest)}</div>
     </div>
 
     <div class="panel">
@@ -141,7 +185,7 @@ function renderDay(dayIndex) {
 
     <div class="panel">
       <div class="panel-label cool">COOL-DOWN · 5 MIN</div>
-      <div class="panel-text">${esc(COOLDOWNS[d.type])}</div>
+      <div class="panel-text">${esc(d.cooldown)}</div>
     </div>
 
     <button class="complete-btn${isDone ? " done" : ""}" id="completeBtn">

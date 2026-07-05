@@ -1,6 +1,6 @@
 /* Service worker — cache-first so the app installs and works offline.
    Bump CACHE when assets change to force a refresh. */
-const CACHE = 'martial-arts-workout-v1';
+const CACHE = 'martial-arts-workout-v1.1';
 const ASSETS = [
   './',
   './index.html',

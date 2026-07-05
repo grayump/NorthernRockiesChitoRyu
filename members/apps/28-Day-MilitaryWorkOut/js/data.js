@@ -223,16 +223,108 @@ const COOLDOWNS = {
 
 const TOTAL_DAYS = 28;
 
-/* getDayData — resolve a 0-based day index to its week/type/workout. */
-function getDayData(dayIndex) {
+/* ------------------------------------------------------------
+   FITNESS_LEVELS — intensity axis. The authored program is
+   already "intermediate", so Standard sits at setsDelta 0;
+   Easier drops a set, Hard adds one and a finisher. Reps are
+   left intact. Applied at render time in getDayData().
+   ------------------------------------------------------------ */
+const FITNESS_LEVELS = {
+  easy: {
+    label: "Easier",
+    note: "Build the habit — lower volume, longer rest.",
+    setsDelta: -1,
+    rest: "Rest 75–90 sec between sets",
+    finisher: null,
+  },
+  standard: {
+    label: "Standard",
+    note: "The program as written — steady progress.",
+    setsDelta: 0,
+    rest: "Rest 60–90 sec between sets",
+    finisher: null,
+  },
+  hard: {
+    label: "Hard",
+    note: "High volume — only with solid recovery.",
+    setsDelta: 1,
+    rest: "Rest 30–45 sec between sets",
+    finisher: { name: "Finisher: burpee ladder", baseSets: 1, reps: "3 rounds" },
+  },
+};
+
+/* ------------------------------------------------------------
+   DURATIONS — session-length axis (breadth), kept distinct from
+   FITNESS (intensity). Controls how much of the day's list you
+   do. Applied at render time in getDayData().
+   ------------------------------------------------------------ */
+const DURATIONS = {
+  short: {
+    label: "30 min",
+    note: "Tight session — the core drills only.",
+    maxExercises: 4,
+    extra: null,
+  },
+  standard: {
+    label: "30–45 min",
+    note: "The full session as written.",
+    maxExercises: null,
+    extra: null,
+  },
+  long: {
+    label: "60 min",
+    note: "Extended session with an extra circuit.",
+    maxExercises: null,
+    extra: { name: "Extra circuit: repeat any 2 drills", baseSets: 1, reps: "2 rounds" },
+  },
+};
+
+const FITNESS_ORDER = ["easy", "standard", "hard"];
+const DURATION_ORDER = ["short", "standard", "long"];
+
+/* getDayData — resolve a 0-based day index to its week/type and
+   the exercise list for the chosen fitness + duration. Defaults
+   keep it usable without the modifier args. */
+function getDayData(dayIndex, fitness, duration) {
+  const mod = FITNESS_LEVELS[fitness] || FITNESS_LEVELS.standard;
+  const dur = DURATIONS[duration] || DURATIONS.standard;
   const weekIndex = Math.floor(dayIndex / 7);
   const rotation = ROTATION[dayIndex % 4];
+
+  // Breadth (duration) first: trim the core list before adding extras.
+  let items = WORKOUTS[rotation][weekIndex].exercises;
+  if (dur.maxExercises) items = items.slice(0, dur.maxExercises);
+
+  const exercises = items.map((ex) => ({
+    name: ex.name,
+    sets: String(Math.max(1, parseInt(ex.sets, 10) + mod.setsDelta)),
+    reps: ex.reps,
+  }));
+  if (mod.finisher) {
+    exercises.push({
+      name: mod.finisher.name,
+      sets: String(Math.max(1, mod.finisher.baseSets)),
+      reps: mod.finisher.reps,
+    });
+  }
+  if (dur.extra) {
+    exercises.push({
+      name: dur.extra.name,
+      sets: String(Math.max(1, dur.extra.baseSets)),
+      reps: dur.extra.reps,
+    });
+  }
+
   return {
     day: dayIndex + 1,
     week: weekIndex + 1,
     weekData: WEEKS[weekIndex],
     type: rotation,
-    workout: WORKOUTS[rotation][weekIndex],
+    exercises,
+    cooldown: COOLDOWNS[rotation],
+    rest: mod.rest,
+    fitnessLabel: mod.label,
+    durationLabel: dur.label,
   };
 }
 
@@ -254,12 +346,16 @@ function projectFinish(startDateISO, completedCount) {
    ============================================================ */
 const Store = (function () {
   const STORAGE_KEY = "military-workout/v1";
-  let S = { completedDays: [], startDate: null };
+  // Progress is a single shared track; fitness/duration are session
+  // preferences that only reshape the day's workout, not the calendar.
+  let S = { completedDays: [], startDate: null, fitness: "standard", duration: "standard" };
 
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (saved && typeof saved === "object") S = Object.assign(S, saved);
   } catch (e) { /* fresh start */ }
+  if (!FITNESS_ORDER.includes(S.fitness)) S.fitness = "standard";
+  if (!DURATION_ORDER.includes(S.duration)) S.duration = "standard";
 
   function persist() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(S)); } catch (e) { /* ignore quota */ }
@@ -269,6 +365,11 @@ const Store = (function () {
   if (!S.startDate) { S.startDate = new Date().toISOString(); persist(); }
 
   return {
+    get fitness() { return S.fitness; },
+    get duration() { return S.duration; },
+    setFitness(f) { if (FITNESS_ORDER.includes(f)) { S.fitness = f; persist(); } },
+    setDuration(d) { if (DURATION_ORDER.includes(d)) { S.duration = d; persist(); } },
+
     get completedDays() { return new Set(S.completedDays); },
     get completedCount() { return S.completedDays.length; },
     get startDate() { return S.startDate; },
@@ -280,7 +381,7 @@ const Store = (function () {
       return i === -1;
     },
     reset() {
-      S = { completedDays: [], startDate: new Date().toISOString() };
+      S = { completedDays: [], startDate: new Date().toISOString(), fitness: S.fitness, duration: S.duration };
       persist();
     },
   };

@@ -1,6 +1,6 @@
 /* Service worker — cache-first so the app installs and works offline.
    Bump CACHE when assets change to force a refresh. */
-const CACHE = 'military-workout-v3';
+const CACHE = 'military-workout-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -9,7 +9,8 @@ const ASSETS = [
   './js/data.js',
   './js/app.js',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  '../../../assets/images/crest-normal.gif'
 ];
 
 self.addEventListener('install', e => {
