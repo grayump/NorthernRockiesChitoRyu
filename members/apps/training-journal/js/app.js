@@ -44,25 +44,51 @@ const emptyDraft = () => ({
   startedAt: null
 });
 const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
+// Schema v2 inserted a 4th Guided prompt (分解) before "refine" (改), shifting 改 from
+// gAnswers index 3 to 4. Move an older Guided answer set's index 3 → 4 so the refine
+// note stays under 改 (not the new 分解 slot). Idempotent: only runs when 4 is empty.
+function migrateGuidedAnswers(a) {
+  if (isObj(a) && a['3'] != null && a['4'] == null) {
+    const out = {
+      ...a,
+      '4': a['3']
+    };
+    delete out['3'];
+    return out;
+  }
+  return a;
+}
 function loadState() {
   let saved = {};
   try {
     saved = JSON.parse(localStorage.getItem(STORE)) || {};
   } catch (e) {}
+  let entries = Array.isArray(saved.entries) ? saved.entries : [];
+  let draft = {
+    ...emptyDraft(),
+    ...(saved.draft || {})
+  };
+  if ((saved.sv || 1) < 2) {
+    entries = entries.map(e => e && e.mode === 'guided' ? {
+      ...e,
+      gAnswers: migrateGuidedAnswers(e.gAnswers)
+    } : e);
+    if (draft.mode === 'guided') {
+      draft.gAnswers = migrateGuidedAnswers(draft.gAnswers);
+      if (draft.gStep === 3) draft.gStep = 4; // keep an in-progress draft on 改
+    }
+  }
   return {
-    entries: Array.isArray(saved.entries) ? saved.entries : [],
-    draft: {
-      ...emptyDraft(),
-      ...(saved.draft || {})
-    },
+    sv: 2,
+    entries,
+    draft,
     lastBackupAt: saved.lastBackupAt || 0,
     backupSnoozedAt: saved.backupSnoozedAt || 0,
-    // rank: belt you currently hold + a promotion log. kataStatus: per-kata
+    // rank: the belt you currently hold. kataStatus: per-kata
     // self-assessment. grading: per-requirement readiness for the next belt.
     rank: {
       current: null,
       since: 0,
-      log: [],
       ...(isObj(saved.rank) ? saved.rank : {})
     },
     kataStatus: isObj(saved.kataStatus) ? saved.kataStatus : {},
@@ -194,7 +220,8 @@ function exportJson(store) {
   } = store;
   const payload = {
     app: 'nrkd-training-journal',
-    version: 2,
+    // version 3: Guided gAnswers use the post-分解 index layout (改 at index 4).
+    version: 3,
     exportedAt: Date.now(),
     entries,
     rank,
@@ -228,7 +255,14 @@ function parseImport(text, store) {
   if (!Array.isArray(incoming)) throw new Error('no entries array');
   const valid = incoming.filter(e => e && typeof e.savedAt === 'number' && e.id);
   const known = new Set(store.entries.map(e => e.id));
-  const added = valid.filter(e => !known.has(e.id));
+  // Backups predating version 3 store Guided 改 at gAnswers index 3; shift them to the
+  // current layout on the way in. (Guarded by version so newer entries — where 分解 at
+  // index 3 may be filled with 改 empty — are never wrongly shifted.)
+  const legacy = Array.isArray(data) || (data.version || 1) < 3;
+  const added = valid.filter(e => !known.has(e.id)).map(e => legacy && e.mode === 'guided' ? {
+    ...e,
+    gAnswers: migrateGuidedAnswers(e.gAnswers)
+  } : e);
   const patch = {
     entries: [...store.entries, ...added]
   };
@@ -250,7 +284,6 @@ function parseImport(text, store) {
       patch.rank = {
         current: null,
         since: 0,
-        log: [],
         ...data.rank
       };
     }
@@ -276,7 +309,7 @@ function lastRefineNotes(entries, n) {
   const sorted = [...entries].sort((a, b) => b.savedAt - a.savedAt);
   const out = [];
   for (const e of sorted) {
-    const raw = e.mode === 'cards' ? (e.cAns || {})[3] : (e.gAnswers || {})[3];
+    const raw = e.mode === 'cards' ? (e.cAns || {})[CARDS.length - 1] : (e.gAnswers || {})[GUIDED.length - 1];
     const text = (raw || '').trim();
     if (text) out.push({
       text,
@@ -458,7 +491,7 @@ function KataTagRow({
       letterSpacing: 0,
       fontWeight: 400
     }
-  }, " · optional")), /*#__PURE__*/React.createElement("div", {
+  }, " · (optional)     <- scroll -> ")), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       gap: 7,
@@ -979,7 +1012,7 @@ function Chooser({
     title: "Guided practice",
     tag: "Recommended to start",
     desc: "A few gentle questions, one at a time — with suggested ways to begin each sentence. Built to make the habit easy when a blank page feels hard.",
-    meta: "~3 min · 4 prompts",
+    meta: "~4 min · 5 prompts",
     onClick: () => onPick('guided')
   }), /*#__PURE__*/React.createElement(ChoiceCard, {
     kanji: "心",
@@ -1145,13 +1178,13 @@ const SYLLABUS = [{
     gloss: 'Basic Movements 2'
   }, {
     name: 'Sei Ken No Migi / Hidari',
-    gloss: 'punches right and left'
+    gloss: 'punches to the right and left'
   }, {
     name: 'Zenshin Kotai',
-    gloss: 'move forward and back'
+    gloss: 'to move forward and backward'
   }, {
     name: 'Empi No Kata',
-    gloss: 'elbow strike form'
+    gloss: 'Elbow Strike Form'
   }]
 }, {
   to: 'Yellow',
@@ -1160,8 +1193,11 @@ const SYLLABUS = [{
     gloss: 'Basic Kata 1'
   }, 'Shi Ho Wari', 'Shime No Kata', {
     name: 'Ni Ju Shichi Te Waza',
-    gloss: '27 hand techniques'
-  }, 'Te Hodoki 1–3']
+    gloss: '27 Hand Techniques'
+  }, {
+    name: 'Te Hodoki',
+    gloss: '1–3'
+  }]
 }, {
   to: 'Orange',
   req: [{
@@ -1172,13 +1208,19 @@ const SYLLABUS = [{
     gloss: 'Basic Kata 2'
   }, {
     name: 'Shi Ho Hai',
-    gloss: 'tribute to the four directions'
+    gloss: 'to pay tribute to the four directions'
   }, {
     name: 'Ni Sei Shi Dai',
     gloss: '24 greater'
-  }, 'Ni Sei Shi Bunkai 1–6', 'Tai Sabaki as a kata', 'Bo Kihon Ichi', {
+  }, {
+    name: 'Ni Sei Shi Bunkai',
+    gloss: '1–6'
+  }, {
+    name: 'Tai Sabaki',
+    gloss: 'as a kata'
+  }, 'Bo Kihon Ichi', {
     name: 'Shi Ho Wari',
-    gloss: 'with shift'
+    gloss: 'with Shift'
   }]
 }, {
   to: 'Green',
@@ -1188,10 +1230,28 @@ const SYLLABUS = [{
   }, {
     name: 'Kihon Kata San',
     gloss: 'Basic Kata 3'
-  }, 'Tai Sabaki with a partner as bunkai', 'Rohai Sho', 'Ni Sei Shi Bunkai 7–11', 'Shi Ho Hai kata with Bo']
+  }, {
+    name: 'Tai Sabaki',
+    gloss: 'with a Partner as a Bunkai'
+  }, 'Rohai Sho', {
+    name: 'Ni Sei Shi Bunkai',
+    gloss: '7–11'
+  }, {
+    name: 'Shi Ho Hai',
+    gloss: 'with Bo'
+  }]
 }, {
   to: 'Green/Black Stripe',
-  req: ['Seisan', 'Sequence of Bassai', 'Ni Sei Shi Bunkai 1–11', 'Te Hodoki No Waza 1–7', 'Bo Kihon Ni', {
+  req: ['Seisan', {
+    name: 'Bassai',
+    gloss: 'Sequence of'
+  }, {
+    name: 'Ni Sei Shi Bunkai',
+    gloss: '1–11'
+  }, {
+    name: 'Te Hodoki',
+    gloss: '1–7'
+  }, 'Bo Kihon Ni', {
     name: 'Kihon Kata San',
     review: true
   }, {
@@ -1200,7 +1260,10 @@ const SYLLABUS = [{
   }]
 }, {
   to: 'Blue',
-  req: ['Bassai', 'Rohai Dai', 'Ni Sei Shi Bunkai left side', {
+  req: ['Bassai', 'Rohai Dai', {
+    name: 'Ni Sei Shi Bunkai',
+    gloss: 'Left Side'
+  }, {
     name: 'Bo Kihon Ni',
     review: true
   }, {
@@ -1212,16 +1275,16 @@ const SYLLABUS = [{
   }]
 }, {
   to: 'Brown',
-  req: ['Sakagawa No Kon', 'Shushi No Sho', 'Hen Shu Ho 1–5', {
+  req: ['Sakagawa No Kon', 'Shushi No Sho', {
+    name: 'Hen Shu Ho',
+    gloss: '1–5'
+  }, {
     name: 'Kihon Dosa San',
-    gloss: 'with speed'
+    gloss: 'with Speed'
   }, {
     name: 'Kihon Dosa Yon',
-    gloss: 'with speed'
-  }, {
-    name: 'Sanshiryu',
-    gloss: 'sequence of'
-  }, {
+    gloss: 'with Speed'
+  }, 'Sanshiryu', {
     name: 'Rohai Dai',
     review: true
   }, {
@@ -1230,15 +1293,23 @@ const SYLLABUS = [{
   }]
 }, {
   to: 'Brown/Black Stripe',
-  req: ['Sanshiryu', 'Chinto', 'Sakagawa No Kon', 'Bassai', 'Hen Shu Ho 5–10']
+  req: ['Sanshiryu', 'Chinto', 'Sakagawa No Kon', 'Bassai', {
+    name: 'Hen Shu Ho',
+    gloss: '6–10'
+  }]
 }, {
   to: 'Black',
-  req: ['Chinto', 'Bassai', 'Sakagawa No Kon', 'Hen Shu Ho 1–10', 'Kihon Kata San']
+  req: ['Chinto', 'Bassai', 'Sakagawa No Kon', {
+    name: 'Hen Shu Ho',
+    gloss: '1–10'
+  }, 'Kihon Kata San']
 }];
 
 // Every distinct grading item, at the belt that first introduces it. Later re-tests and
-// `review:true` carry-forwards fold into that first appearance (dedup is by exact name,
-// so distinct phrasings like "Sequence of Bassai" vs "Bassai" remain separate entries).
+// `review:true` carry-forwards fold into that first appearance (dedup is by exact name).
+// Because ranges/qualifiers live in the gloss rather than the name, repeated base names
+// (e.g. "Ni Sei Shi Bunkai" or "Hen Shu Ho") fold into a single library entry at their
+// introducing belt, while each grading sheet still shows its own per-belt gloss.
 // Derived from SYLLABUS so the library, entry tags, and grading checklist always agree.
 const KATA_LIBRARY = (() => {
   const seen = new Map();
@@ -1260,7 +1331,6 @@ const KATA_NAMES = KATA_LIBRARY.map(k => k.name);
 // same-meaning rephrasings rotated daily so the questions don't wear a groove.
 const GUIDED = [{
   kanji: '気',
-  eyebrow: 'Prompt 1 of 4',
   q: "How did tonight's training feel?",
   alts: ['Where was your head tonight?', 'How is the body after tonight?'],
   help: 'No right answer — a few honest words on your energy, focus, and body.',
@@ -1269,7 +1339,6 @@ const GUIDED = [{
   starters: ['My energy was…', 'It clicked when…', 'I struggled with…']
 }, {
   kanji: '型',
-  eyebrow: 'Prompt 2 of 4',
   q: 'What did you work on?',
   alts: ['What filled tonight\'s class?', 'What did Sensei have you drill?'],
   help: 'Tap what you trained, then note one specific thing you drilled.',
@@ -1278,7 +1347,6 @@ const GUIDED = [{
   starters: ['We focused on…', 'Sensei corrected…', 'New to me was…']
 }, {
   kanji: '心',
-  eyebrow: 'Prompt 3 of 4',
   q: 'How did the new skill feel?',
   alts: ['What felt different in your body tonight?', 'Where did technique meet feeling tonight?'],
   help: 'Describe the feeling, not just the technique — that is what you will remember.',
@@ -1286,8 +1354,15 @@ const GUIDED = [{
   ph: 'At first it felt… and then…',
   starters: ['Awkward when…', 'It clicked when…', 'My timing was…']
 }, {
+  kanji: '分解',
+  q: 'Where will this fit in your kata?',
+  alts: ["Where does tonight's work live in your forms?", 'Which kata will carry this technique?'],
+  help: 'Connect the drill to a form — bunkai is where a technique becomes yours.',
+  kind: 'text',
+  ph: 'This belongs in… because…',
+  starters: ['This fits Seisan…', 'The bunkai for…', 'Not sure yet, but…']
+}, {
   kanji: '改',
-  eyebrow: 'Prompt 4 of 4',
   q: 'One thing to refine next time.',
   alts: ['What will you sharpen next class?', 'What deserves ten more minutes next time?'],
   help: 'Small and specific beats big and vague. Future you will thank present you.',
@@ -1359,7 +1434,7 @@ function GuidedFlow({
     }
   }, /*#__PURE__*/React.createElement(Eyebrow, {
     kanji: cur.kanji
-  }, cur.eyebrow), /*#__PURE__*/React.createElement("h2", {
+  }, `Prompt ${step + 1} of ${GUIDED.length}`), /*#__PURE__*/React.createElement("h2", {
     style: {
       fontFamily: FD,
       fontWeight: 600,
@@ -1496,10 +1571,10 @@ function GuidedFlow({
 const CARDS = [{
   kanji: '型',
   q: 'What did you work on?',
-  chips: ['Seisan kata', 'Light kumite', 'Bunkai drills', 'Bo basics']
+  chips: ['Kata', 'Light kumite', 'Bunkai drills', 'Bo basics']
 }, {
   kanji: '心',
-  q: 'How did the new skill feel?',
+  q: 'How did the skill feel today?',
   chips: ['Awkward at first', 'Surprisingly natural', 'Still forcing it']
 }, {
   kanji: '分解',
@@ -3007,17 +3082,15 @@ function RankView({
   rank,
   grading,
   onBack,
-  onPromote,
+  onSetBelt,
   onSetGrading,
   onOpenKata
 }) {
   const [picking, setPicking] = useState(false);
-  const [pending, setPending] = useState(null);
   const current = rank.current || null;
   const next = nextBelt(rank);
   const sheet = gradingFor(next);
   const prog = gradingProgress(grading, sheet);
-  const log = [...(rank.log || [])].sort((a, b) => b.date - a.date);
   const normal = sheet ? sheet.req.filter(r => !isReview(r)) : [];
   const review = sheet ? sheet.req.filter(r => isReview(r)) : [];
   const cycle = r => {
@@ -3061,7 +3134,7 @@ function RankView({
       flexDirection: 'column',
       gap: 10
     }
-  }, !picking && !pending && /*#__PURE__*/React.createElement("button", {
+  }, !picking && /*#__PURE__*/React.createElement("button", {
     onClick: () => setPicking(true),
     style: {
       alignSelf: 'flex-start',
@@ -3076,7 +3149,7 @@ function RankView({
       textDecoration: 'underline',
       textUnderlineOffset: 3
     }
-  }, current ? 'Change belt / log a promotion' : 'Set your current belt'), picking && !pending && /*#__PURE__*/React.createElement("div", {
+  }, current ? 'Change belt' : 'Set your current belt'), picking && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       flexDirection: 'column',
@@ -3094,52 +3167,10 @@ function RankView({
     key: b,
     active: b === current,
     onClick: () => {
-      setPending(b);
+      onSetBelt(b);
       setPicking(false);
     }
-  }, b)))), pending && /*#__PURE__*/React.createElement("div", {
-    style: {
-      display: 'flex',
-      flexDirection: 'column',
-      gap: 10,
-      background: v('bg-elevated'),
-      border: `1px solid ${v('border')}`,
-      borderRadius: 6,
-      padding: '14px 15px',
-      boxShadow: v('shadow-1')
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      fontFamily: FB,
-      fontSize: 14,
-      color: v('fg')
-    }
-  }, "Record ", /*#__PURE__*/React.createElement("strong", null, pending), " as your belt (as of today)?"), /*#__PURE__*/React.createElement("div", {
-    style: {
-      display: 'flex',
-      gap: 14,
-      alignItems: 'center'
-    }
-  }, /*#__PURE__*/React.createElement(Primary, {
-    style: {
-      padding: '10px 18px'
-    },
-    onClick: () => {
-      onPromote(pending);
-      setPending(null);
-    }
-  }, "Confirm"), /*#__PURE__*/React.createElement("button", {
-    onClick: () => setPending(null),
-    style: {
-      background: 'none',
-      border: 'none',
-      cursor: 'pointer',
-      fontFamily: FB,
-      fontSize: 13.5,
-      fontWeight: 500,
-      color: v('fg-subtle')
-    }
-  }, "Cancel")))), sheet ? /*#__PURE__*/React.createElement("div", {
+  }, b))))), sheet ? /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       flexDirection: 'column',
@@ -3197,40 +3228,7 @@ function RankView({
       lineHeight: 1.6,
       color: v('fg-muted')
     }
-  }, current === 'Black' ? 'You’ve reached the top rank — the practice continues.' : 'Set your current belt above to see the requirements for your next grading.'), log.length > 0 && /*#__PURE__*/React.createElement("div", {
-    style: {
-      display: 'flex',
-      flexDirection: 'column',
-      gap: 10
-    }
-  }, /*#__PURE__*/React.createElement(Eyebrow, {
-    kanji: "礼"
-  }, "Belt history"), log.map((l, i) => /*#__PURE__*/React.createElement("div", {
-    key: i,
-    style: {
-      display: 'flex',
-      alignItems: 'baseline',
-      justifyContent: 'space-between',
-      gap: 10,
-      padding: '10px 14px',
-      background: v('bg-elevated'),
-      border: `1px solid ${v('border')}`,
-      borderRadius: 6
-    }
-  }, /*#__PURE__*/React.createElement("span", {
-    style: {
-      fontFamily: FB,
-      fontSize: 14,
-      fontWeight: 600,
-      color: v('fg')
-    }
-  }, l.rank), /*#__PURE__*/React.createElement("span", {
-    style: {
-      fontFamily: FM,
-      fontSize: 11,
-      color: v('fg-subtle')
-    }
-  }, fmtShort(l.date)))))));
+  }, current === 'Black' ? 'You’ve reached the top rank — the practice continues.' : 'Set your current belt above to see the requirements for your next grading.')));
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -3359,15 +3357,12 @@ function Root() {
       grading: g
     };
   });
-  const promote = belt => setStore(s => ({
+  const setBelt = belt => setStore(s => ({
     ...s,
     rank: {
+      ...s.rank,
       current: belt,
-      since: Date.now(),
-      log: [...(s.rank && s.rank.log || []), {
-        rank: belt,
-        date: Date.now()
-      }]
+      since: Date.now()
     }
   }));
 
@@ -3480,7 +3475,7 @@ function Root() {
       rank: store.rank,
       grading: store.grading,
       onBack: () => setView('choose'),
-      onPromote: promote,
+      onSetBelt: setBelt,
       onSetGrading: setGrading,
       onOpenKata: name => openKata(name, 'rank')
     });
