@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="normal" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <meta name="description" content="Chito-Ryu grading syllabus — kyu and dan requirements by rank." />
+    <title>Curriculum - Northern Rockies Chito-Ryu Karate</title>
+    <link rel="stylesheet" href="../assets/lib/bootstrap/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="../assets/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="../assets/css/site.css" />
+    <link rel="stylesheet" href="../assets/css/themes.css" />
+    <link rel="stylesheet" href="../assets/css/public.css" />
+    <script>
+        (function () {
+            var t = localStorage.getItem('theme') || 'normal';
+            document.documentElement.setAttribute('data-theme', t);
+            document.documentElement.setAttribute('data-bs-theme', t === 'dark' ? 'dark' : 'light');
+        }());
+    </script>
+    <style>
+        /* Password gate overlay */
+        #gate {
+            position: fixed; inset: 0; z-index: 1080;
+            display: flex; align-items: center; justify-content: center;
+            background: #0b0b0b;
+        }
+        #gate .gate-card { width: min(92vw, 380px); }
+        body.authed #gate { display: none; }
+        body:not(.authed) #memberContent { display: none; }
+
+        /* Accordion header: keep the count badge and chevron aligned across rows */
+        #curriculumAccordion .accordion-button .badge {
+            margin-left: auto;      /* sole auto-margin: snap badge to the right, consistently */
+            min-width: 2.25rem;     /* uniform pill width so 8 / 10 / 12 / — align */
+            text-align: center;
+        }
+        #curriculumAccordion .accordion-button::after {
+            flex-shrink: 0;
+            margin-left: 0.75rem;   /* fixed gap before the chevron, overriding Bootstrap's auto */
+        }
+    </style>
+</head>
+<body class="d-flex flex-column min-vh-100">
+    <!-- ===== Shared-password gate (convenience only, not real security) ===== -->
+    <div id="gate">
+        <div class="card gate-card shadow">
+            <div class="card-header text-center"><i class="bi bi-lock-fill"></i> Members Area</div>
+            <div class="card-body">
+                <p class="text-muted small">Enter the club members password to continue.</p>
+                <form id="gateForm" autocomplete="off">
+                    <div class="mb-3">
+                        <input type="password" id="gatePw" class="form-control" placeholder="Members password" aria-label="Members password" required />
+                    </div>
+                    <div id="gateErr" class="text-danger small mb-2 d-none">Incorrect password — please try again.</div>
+                    <button type="submit" class="btn btn-primary w-100">Enter</button>
+                </form>
+                <div class="text-center mt-3">
+                    <a href="../index.html" class="small">&laquo; Back to public site</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== Member content (revealed after gate) ===== -->
+    <div id="memberContent">
+        <header>
+            <nav class="navbar navbar-expand-md navbar-dark bg-dark border-bottom shadow-sm mb-4">
+                <div class="container">
+                    <a class="navbar-brand" href="../index.html">
+                        <img src="../assets/images/crest-normal.gif" class="crest crest-normal" alt="" />
+                        <img src="../assets/images/crest-light.png" class="crest crest-light" alt="" />
+                        <img src="../assets/images/crest-gray-silver.png" class="crest crest-dark" alt="" />
+                        Northern Rockies Chito-Ryu
+                    </a>
+                    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nrkdNav"
+                            aria-controls="nrkdNav" aria-expanded="false" aria-label="Toggle navigation">
+                        <span class="navbar-toggler-icon"></span>
+                    </button>
+                    <div id="nrkdNav" class="collapse navbar-collapse justify-content-between">
+                        <ul class="navbar-nav">
+                            <li class="nav-item"><a class="nav-link" href="../index.html">Home</a></li>
+                            <li class="nav-item"><a class="nav-link" href="index.html">Members</a></li>
+                            <li class="nav-item"><a class="nav-link active" aria-current="page" href="curriculum.html">Curriculum</a></li>
+                            <li class="nav-item"><a class="nav-link" href="showa.html">Showa</a></li>
+                        </ul>
+                        <div class="d-flex align-items-center gap-1">
+                            <button class="btn btn-sm btn-outline-light me-2" onclick="memberLogout()" title="Lock the members area"><i class="bi bi-box-arrow-right"></i> Lock</button>
+                            <button class="btn btn-sm btn-outline-light theme-btn" data-theme="normal" onclick="setTheme('normal')" title="Branded theme"><i class="bi bi-shield-fill"></i></button>
+                            <button class="btn btn-sm btn-outline-light theme-btn" data-theme="light" onclick="setTheme('light')" title="Light theme"><i class="bi bi-sun-fill"></i></button>
+                            <button class="btn btn-sm btn-outline-light theme-btn" data-theme="dark" onclick="setTheme('dark')" title="Dark theme"><i class="bi bi-moon-fill"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </nav>
+        </header>
+
+        <main class="container flex-grow-1 pb-4">
+            <h1 class="mb-1">Curriculum &amp; Grading Syllabus</h1>
+            <p class="text-muted">The Northern Rockies Karate-do examination requirements, by rank. Each rank lists the requirements to earn it, grouped by category. Reference only.</p>
+
+            <div class="accordion" id="curriculumAccordion"></div>
+        </main>
+
+        <footer class="border-top text-muted py-3 mt-auto">
+            <div class="container">
+                &copy; 2026 Northern Rockies PG Chito-Ryu Karate Club
+            </div>
+        </footer>
+    </div>
+
+    <script src="../assets/lib/jquery/dist/jquery.min.js"></script>
+    <script src="../assets/lib/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../assets/js/site.js"></script>
+    <script src="curriculum-data.js"></script>
+    <script>
+        // ---- Render the syllabus accordion from curriculum-data.js ----
+        (function () {
+            function esc(s) {
+                return String(s).replace(/[&<>"']/g, function (c) {
+                    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                });
+            }
+
+            function rankBody(reqs) {
+                if (!reqs.length) {
+                    return '<p class="text-muted mb-0">No specific requirements recorded for this rank.</p>';
+                }
+                return CATEGORY_ORDER.map(function (cat) {
+                    var items = reqs.filter(function (r) { return r.cat === cat; });
+                    if (!items.length) return '';
+                    return '<h3 class="h6 text-uppercase text-muted mt-3 mb-1">' + esc(CATEGORY_LABELS[cat] || cat) + '</h3>' +
+                        '<ul class="list-group list-group-flush mb-1">' +
+                        items.map(function (r) {
+                            return '<li class="list-group-item px-0 bg-transparent">' + esc(r.text) + '</li>';
+                        }).join('') + '</ul>';
+                }).join('');
+            }
+
+            var firstWithReqs = CURRICULUM.findIndex(function (r) { return r.requirements.length; });
+
+            var html = CURRICULUM.map(function (rank, i) {
+                var open = i === firstWithReqs;
+                var count = rank.requirements.length;
+                var badge = count
+                    ? '<span class="badge bg-primary">' + count + '</span>'
+                    : '<span class="badge bg-secondary">—</span>';
+                return '<div class="accordion-item">' +
+                    '<h2 class="accordion-header">' +
+                        '<button class="accordion-button' + (open ? '' : ' collapsed') + '" type="button" ' +
+                            'data-bs-toggle="collapse" data-bs-target="#rank-' + i + '" ' +
+                            'aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="rank-' + i + '">' +
+                            '<span class="fw-semibold">' + esc(rank.name) + '</span>' +
+                            (rank.color ? '<span class="text-muted ms-2 small">' + esc(rank.color) + '</span>' : '') +
+                            badge +
+                        '</button>' +
+                    '</h2>' +
+                    '<div id="rank-' + i + '" class="accordion-collapse collapse' + (open ? ' show' : '') + '" ' +
+                        'data-bs-parent="#curriculumAccordion">' +
+                        '<div class="accordion-body">' + rankBody(rank.requirements) + '</div>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+
+            document.getElementById('curriculumAccordion').innerHTML = html;
+        }());
+    </script>
+    <script>
+        // ============================================================
+        // Members gate — CLIENT-SIDE CONVENIENCE ONLY, not real security.
+        // Anyone who views source can see this hash. It only keeps the
+        // members links out of casual sight. Do not put sensitive data
+        // on these static pages.
+        //
+        // To change the password: compute the SHA-256 hex of the new
+        // password and replace MEMBER_PW_HASH below. (Current password
+        // is documented in PROJECT.md.)
+        // ============================================================
+        var MEMBER_PW_HASH = '609720077ec8200c5e99006a1e75da0c6fd6cda4eb25300f62f861f6f4789516';
+
+        async function sha256Hex(str) {
+            var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+            return Array.from(new Uint8Array(buf)).map(function (b) {
+                return b.toString(16).padStart(2, '0');
+            }).join('');
+        }
+
+        function reveal() {
+            document.body.classList.add('authed');
+            var t = localStorage.getItem('theme') || 'normal';
+            document.querySelectorAll('.theme-btn').forEach(function (btn) {
+                btn.classList.toggle('active', btn.dataset.theme === t);
+            });
+        }
+
+        function memberLogout() {
+            try { sessionStorage.removeItem('nrkd_member_auth'); } catch (e) {}
+            location.href = '../index.html';
+        }
+
+        // Already unlocked this session?
+        try {
+            if (sessionStorage.getItem('nrkd_member_auth') === '1') { reveal(); }
+        } catch (e) {}
+
+        document.getElementById('gateForm').addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            var err = document.getElementById('gateErr');
+            var val = document.getElementById('gatePw').value;
+            var hex = await sha256Hex(val);
+            if (hex === MEMBER_PW_HASH) {
+                try { sessionStorage.setItem('nrkd_member_auth', '1'); } catch (e) {}
+                err.classList.add('d-none');
+                reveal();
+            } else {
+                err.classList.remove('d-none');
+                document.getElementById('gatePw').value = '';
+                document.getElementById('gatePw').focus();
+            }
+        });
+    </script>
+</body>
+</html>
